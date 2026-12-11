@@ -25,13 +25,18 @@ jobs:
           }
           JSON
           ./xray/xray run -c config.json &
-      - name: Start Tunnel
+      - name: Start Tunnel & Save URL
         run: |
           wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared
           chmod +x cloudflared
-          ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate 2>&1 | tee tunnel.log &
-          sleep 20
-          URL=$(grep -o 'https://[^ ]*\.trycloudflare\.com' tunnel.log | head -n 1)
-          echo "### 🚀 YOUR VLESS URL" >> $GITHUB_STEP_SUMMARY
-          echo "vless://${{ env.UUID }}@${URL#https://}:443?encryption=none&security=tls&sni=${URL#https://}&type=ws&host=${URL#https://}&path=%2Fvless#GH-Tunnel" >> $GITHUB_STEP_SUMMARY
-          sleep 6h
+          ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate > tunnel.log 2>&1 &
+          sleep 15
+          URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -n1)
+          echo "vless://${{ env.UUID }}@${URL#https://}:443?encryption=none&security=tls&sni=${URL#https://}&type=ws&host=${URL#https://}&path=%2Fvless#GH-Tunnel" > vless.txt
+      - name: Upload URL Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vless-link
+          path: vless.txt
+      - name: Keep Alive
+        run: sleep 6h
