@@ -1,0 +1,37 @@
+name: Xray VLESS Tunnel
+on:
+  workflow_dispatch:
+
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Xray
+        run: |
+          wget -q https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -q Xray-linux-64.zip -d xray && chmod +x xray/xray
+          UUID=$(./xray/xray uuid)
+          echo "UUID=$UUID" >> $GITHUB_ENV
+          cat > config.json <<JSON
+          {
+            "log": {"loglevel": "warning"},
+            "inbounds": [{
+              "port": 8080, "protocol": "vless",
+              "settings": {"clients": [{"id": "$UUID"}], "decryption": "none"},
+              "streamSettings": {"network": "ws", "wsSettings": {"path": "/vless"}}
+            }],
+            "outbounds": [{"protocol": "freedom"}]
+          }
+          JSON
+          ./xray/xray run -c config.json &
+      - name: Start Tunnel
+        run: |
+          wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared
+          chmod +x cloudflared
+          ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate 2>&1 | tee tunnel.log &
+          sleep 20
+          URL=$(grep -o 'https://[^ ]*\.trycloudflare\.com' tunnel.log | head -n 1)
+          echo "### 🚀 YOUR VLESS URL" >> $GITHUB_STEP_SUMMARY
+          echo "vless://${{ env.UUID }}@${URL#https://}:443?encryption=none&security=tls&sni=${URL#https://}&type=ws&host=${URL#https://}&path=%2Fvless#GH-Tunnel" >> $GITHUB_STEP_SUMMARY
+          sleep 6h
