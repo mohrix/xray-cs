@@ -30,9 +30,16 @@ jobs:
           wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared
           chmod +x cloudflared
           ./cloudflared tunnel --url http://localhost:8080 --no-autoupdate > tunnel.log 2>&1 &
-          sleep 15
-          URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -n1)
+          
+          URL=""
+          for i in {1..15}; do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' tunnel.log | head -n1)
+            if [ -n "$URL" ]; then break; fi
+            sleep 3
+          done
+          
           echo "vless://${{ env.UUID }}@${URL#https://}:443?encryption=none&security=tls&sni=${URL#https://}&type=ws&host=${URL#https://}&path=%2Fvless#GH-Tunnel" > vless.txt
+          cat vless.txt
       - name: Upload URL Artifact
         uses: actions/upload-artifact@v4
         with:
